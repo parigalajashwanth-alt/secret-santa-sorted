@@ -2,6 +2,90 @@
   color-scheme: light;
 }
 
+.site {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #000;
+  background: #faf7f2;
+}
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: #fff;
+  border-bottom: 3px solid #b3001b;
+}
+
+.site-header-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0.6rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.brand {
+  font-weight: 800;
+  color: #b3001b;
+  white-space: nowrap;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.tab {
+  border: none;
+  background: none;
+  color: #000;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0.45rem 0.7rem;
+  border-radius: 8px 8px 0 0;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+}
+
+.tab.active {
+  color: #b3001b;
+  border-bottom-color: #b3001b;
+}
+
+.site-footer {
+  margin-top: auto;
+  padding: 1rem;
+  text-align: center;
+  background: #000;
+  color: #fff;
+  font-size: 0.85rem;
+}
+
+.hero {
+  border: 2px solid #000;
+  border-radius: 12px;
+  background: #fff;
+  padding: 1.25rem 1.5rem;
+  margin-top: 1.25rem;
+}
+
+.hero h2 {
+  color: #b3001b;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.hero .steps {
+  margin: 0 0 1rem 1.25rem;
+  padding-left: 0.75rem;
+}
+
 .santa {
   max-width: 960px;
   margin: 0 auto;
@@ -117,7 +201,7 @@
 }
 
 .card button.linkish,
-.santa-header button.linkish {
+button.linkish {
   background: none;
   border: none;
   color: #b3001b;
@@ -127,14 +211,46 @@
   font-size: 0.9rem;
 }
 
-.santa-header button.ghost {
-  padding: 0.4rem 0.8rem;
+button.primary {
+  padding: 0.55rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid #b3001b;
+  background: #b3001b;
+  color: #fff;
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+button.ghost {
+  padding: 0.55rem 0.9rem;
   border-radius: 8px;
   border: 1px solid #000;
   background: #fff;
   color: #000;
+  font-weight: 600;
+  font-size: 1rem;
   cursor: pointer;
 }
+
+button.danger {
+  padding: 0.55rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid #b3001b;
+  background: #fff;
+  color: #b3001b;
+  font-weight: 600;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+button.primary:disabled,
+button.ghost:disabled,
+button.danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 
 .code-row {
   display: flex;

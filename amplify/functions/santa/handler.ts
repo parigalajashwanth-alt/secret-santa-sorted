@@ -176,6 +176,7 @@ export const handler = async (event: LambdaEvent) => {
         if (created.errors) return { ok: false, error: created.errors.map((e) => e.message).join('; ') };
         return {
           ok: true,
+          isHost: true,
           exchange: {
             id: created.data?.id,
             name,
@@ -308,7 +309,7 @@ export const handler = async (event: LambdaEvent) => {
 
         // Compute the repair (or the plain removal) BEFORE deleting anything,
         // so an impossible repair leaves the game completely unchanged.
-        let repair = null as Awaited<ReturnType<typeof computeRepair>> | null;
+        let repair = null as ReturnType<typeof computeRepair> | null;
         if (hadDraw) {
           repair = computeRepair(
             mine.id,
@@ -372,6 +373,7 @@ export const handler = async (event: LambdaEvent) => {
           return {
             ok: true,
             drawn: false,
+            isHost: exchange.hostOwner === sub,
             budgetAmount: exchange.budgetAmount,
             currency: exchange.currency,
           };
@@ -383,6 +385,7 @@ export const handler = async (event: LambdaEvent) => {
         return {
           ok: true,
           drawn: true,
+          isHost: exchange.hostOwner === sub,
           revision: mineRow.revision,
           receiver: {
             name: mineRow.receiverName,

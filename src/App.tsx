@@ -10,6 +10,7 @@ const CURRENCIES = ['AUD', 'USD', 'INR', 'EUR', 'GBP'];
 const EXCHANGE_KEY = 'santa.exchangeId';
 
 type Json = Record<string, unknown>;
+type Tab = 'home' | 'start' | 'join' | 'game' | 'players' | 'wishes' | 'person';
 
 type ExchangeRow = {
   id: string;
@@ -79,11 +80,14 @@ export default function App() {
   const [excludedEmails, setExcludedEmails] = useState<string[]>([]);
   const [assignment, setAssignment] = useState<AssignmentPayload | null>(null);
   const [drawn, setDrawn] = useState(false);
+  const [hostFlag, setHostFlag] = useState(false);
+  const [bannerCode, setBannerCode] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [changedNotice, setChangedNotice] = useState(false);
   const [confirmKind, setConfirmKind] = useState<'draw' | 'leave' | 'remove' | null>(null);
   const [removeTarget, setRemoveTarget] = useState<ParticipantRow | null>(null);
+  const [tab, setTab] = useState<Tab>('home');
 
   const [hostName, setHostName] = useState('');
   const [hostBudget, setHostBudget] = useState('50');
@@ -98,7 +102,9 @@ export default function App() {
   const [wishPrice, setWishPrice] = useState('');
 
   const me = useMemo(() => participants.find((p) => p.owner === sub) ?? null, [participants, sub]);
-  const isHost = Boolean(exchange?.hostOwner && exchange.hostOwner === sub);
+  const isHost = hostFlag || Boolean(exchange?.hostOwner && exchange.hostOwner === sub);
+  const shareCode = bannerCode ?? (isHost ? exchange?.joinCode ?? null : null);
+  const inGame = Boolean(exchangeId && exchange);
 
   useEffect(() => {
     void (async () => {
@@ -125,6 +131,7 @@ export default function App() {
         setWishes([]);
         setAssignment(null);
         setDrawn(false);
+        setBannerCode(null);
         return;
       }
       setExchange({
@@ -151,13 +158,12 @@ export default function App() {
       const mineResult = await client.queries.myAssignment({ exchangeId });
       if (mineResult.errors) {
         setMessage({ kind: 'error', text: mineResult.errors.map((e) => e.message).join('; ') });
-        setAssignment(null);
-        setDrawn(false);
         return;
       }
       const payload = parseJsonResult(mineResult.data);
       if (payload && payload.ok === true) {
         setDrawn(payload.drawn === true);
+        if (typeof payload.isHost === 'boolean') setHostFlag(payload.isHost);
         setAssignment((payload as unknown as AssignmentPayload) ?? null);
         const revision = typeof payload.revision === 'number' ? payload.revision : 0;
         const seen = Number(localStorage.getItem(revisionKey(exchangeId)) ?? '0');
@@ -180,6 +186,12 @@ export default function App() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!exchangeId) setTab('home');
+    else if (tab === 'home' || tab === 'start' || tab === 'join') setTab('game');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exchangeId]);
 
   async function startGame() {
     setMessage(null);
@@ -205,11 +217,14 @@ export default function App() {
         setMessage({ kind: 'error', text: typeof payload?.error === 'string' ? payload.error : 'Could not start the game.' });
         return;
       }
-      const ex = payload.exchange as { id?: string } | undefined;
+      const ex = payload.exchange as { id?: string; joinCode?: string } | undefined;
       if (ex?.id) {
         localStorage.setItem(EXCHANGE_KEY, ex.id);
+        setHostFlag(true);
+        if (ex.joinCode) setBannerCode(ex.joinCode);
         setExchangeId(ex.id);
-        setMessage({ kind: 'success', text: 'Game created. Share the code with your friends.' });
+        setTab('game');
+        setMessage({ kind: 'success', text: 'Game created. Share the code below with your friends.' });
       }
     } finally {
       setBusy(false);
@@ -245,6 +260,7 @@ export default function App() {
       } else {
         await refresh();
       }
+      setTab('game');
       setMessage({ kind: 'success', text: 'You joined the game.' });
     } finally {
       setBusy(false);
@@ -278,8 +294,9 @@ export default function App() {
         setMessage({ kind: 'error', text: typeof payload?.error === 'string' ? payload.error : 'Could not pick names.' });
         return;
       }
-      setMessage({ kind: 'success', text: 'Names are picked. Everyone can now see their person.' });
+      setMessage({ kind: 'success', text: 'Names are picked. Open the "My person" tab.' });
       await refresh();
+      setTab('person');
     } finally {
       setBusy(false);
     }
@@ -304,7 +321,10 @@ export default function App() {
       setWishes([]);
       setAssignment(null);
       setDrawn(false);
+      setHostFlag(false);
+      setBannerCode(null);
       setChangedNotice(false);
+      setTab('home');
       setMessage({ kind: 'success', text: 'You left the game.' });
     } finally {
       setBusy(false);
@@ -370,9 +390,7 @@ export default function App() {
     await refresh();
   }
 
-  async function copyCode() {
-    const code = exchange?.joinCode ?? '';
-    if (!code) return;
+  async function copyCode(code: string) {
     try {
       await navigator.clipboard.writeText(code);
       setMessage({ kind: 'success', text: 'Code copied.' });
@@ -387,26 +405,53 @@ export default function App() {
     if (confirmKind === 'remove') void removePlayerNow();
   }
 
+  const tabs: { id: Tab; label: string }[] = inGame
+    ? [
+        { id: 'game', label: 'Game' },
+        { id: 'players', label: 'Players' },
+        { id: 'wishes', label: 'My wishes' },
+        { id: 'person', label: 'My person' },
+      ]
+    : [
+        { id: 'home', label: 'How it works' },
+        { id: 'start', label: 'Start a game' },
+        { id: 'join', label: 'Join a game' },
+      ];
+
   const tooFewPlayers = participants.length < 3;
 
   return (
-    <main className="santa">
-      <header className="santa-header">
-        <h1>🎁 Secret Santa, Sorted</h1>
-        <button className="ghost" onClick={signOut}>
-          Sign out
-        </button>
+    <div className="site">
+      <header className="site-header">
+        <div className="site-header-inner">
+          <span className="brand">🎁 Secret Santa, Sorted</span>
+          <nav className="tabs" aria-label="Main">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                className={`tab ${tab === t.id ? 'active' : ''}`}
+                onClick={() => setTab(t.id)}
+                aria-current={tab === t.id ? 'page' : undefined}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+          <button className="ghost" onClick={signOut}>
+            Sign out
+          </button>
+        </div>
       </header>
 
-      <p className="santa-message" role="status" aria-live="polite">
-        {message ? (message.kind === 'error' ? `⚠ ${message.text}` : `✓ ${message.text}`) : ''}
-      </p>
+      <main className="santa">
+        <p className="santa-message" role="status" aria-live="polite">
+          {message ? (message.kind === 'error' ? `⚠ ${message.text}` : `✓ ${message.text}`) : ''}
+        </p>
 
-      {!exchangeId && (
-        <>
-          <section className="howto" aria-label="How it works">
-            <h2>How it works</h2>
-            <ol>
+        {tab === 'home' && (
+          <section className="hero">
+            <h2>One Christmas game. Friends in many cities. Zero spoilers.</h2>
+            <ol className="steps">
               <li>The host starts a game and gets a six-letter code.</li>
               <li>Friends join with that code and add their city.</li>
               <li>Everyone writes wishes and ticks people they must not draw.</li>
@@ -414,8 +459,18 @@ export default function App() {
               <li>Each person sees only the one name they give to.</li>
               <li>Someone dropped out? The server quietly fixes the picks.</li>
             </ol>
+            <div className="row">
+              <button className="primary" onClick={() => setTab('start')}>
+                Start a game
+              </button>
+              <button className="ghost" onClick={() => setTab('join')}>
+                Join a game
+              </button>
+            </div>
           </section>
+        )}
 
+        {tab === 'start' && (
           <section className="cards">
             <div className="card">
               <h2>Start a new game</h2>
@@ -442,11 +497,15 @@ export default function App() {
                 Gift day (optional)
                 <input type="date" value={hostDate} onChange={(e) => setHostDate(e.target.value)} />
               </label>
-              <button onClick={() => void startGame()} disabled={busy}>
+              <button className="primary" onClick={() => void startGame()} disabled={busy}>
                 Create the game
               </button>
             </div>
+          </section>
+        )}
 
+        {tab === 'join' && (
+          <section className="cards">
             <div className="card">
               <h2>Join a game</h2>
               <p>Ask the host for the code.</p>
@@ -467,80 +526,98 @@ export default function App() {
                 Your city
                 <input value={joinCity} onChange={(e) => setJoinCity(e.target.value)} placeholder="Sydney" />
               </label>
-              <button onClick={() => void joinGame()} disabled={busy}>
+              <button className="primary" onClick={() => void joinGame()} disabled={busy}>
                 Join
               </button>
             </div>
           </section>
-        </>
-      )}
+        )}
 
-      {exchangeId && exchange && (
-        <section className="cards">
-          <div className="card">
-            <h2>{exchange.name}</h2>
-            <p>
-              Spend up to: {exchange.currency} {exchange.budgetAmount}
-            </p>
-            {exchange.exchangeDate ? <p>Gift day: {exchange.exchangeDate}</p> : null}
-            {isHost && (
-              <p className="code-row">
-                <span className="code">Code to share: {exchange.joinCode}</span>
-                <button className="linkish" onClick={() => void copyCode()}>
+        {tab === 'game' && exchange && (
+          <section className="cards">
+            <div className="card">
+              <h2>{exchange.name}</h2>
+              <p>
+                Spend up to: {exchange.currency} {exchange.budgetAmount}
+              </p>
+              {exchange.exchangeDate ? <p>Gift day: {exchange.exchangeDate}</p> : null}
+              <p>{drawn ? 'Names are picked.' : 'Names are not picked yet.'}</p>
+              {isHost && !drawn && (
+                <>
+                  <button className="primary" disabled={busy || tooFewPlayers} onClick={() => setConfirmKind('draw')}>
+                    Pick names now
+                  </button>
+                  {tooFewPlayers && <p className="hint">You need at least three players to pick names.</p>}
+                </>
+              )}
+              <button className="ghost" onClick={() => void refresh()} disabled={busy}>
+                {busy ? 'Loading…' : 'Refresh'}
+              </button>
+              {me && (
+                <button className="danger" onClick={() => setConfirmKind('leave')} disabled={busy}>
+                  Leave this game
+                </button>
+              )}
+            </div>
+
+            {isHost && shareCode && (
+              <div className="card highlight">
+                <h2>Your game code</h2>
+                <p>Send this code to your friends. They use it on the Join tab.</p>
+                <p className="code">{shareCode}</p>
+                <button className="primary" onClick={() => void copyCode(shareCode)}>
                   Copy code
                 </button>
-              </p>
+              </div>
             )}
-            <p>{drawn ? 'Names are picked.' : 'Names are not picked yet.'}</p>
-            {isHost && !drawn && (
-              <>
-                <button className="primary" disabled={busy || tooFewPlayers} onClick={() => setConfirmKind('draw')}>
-                  Pick names now
-                </button>
-                {tooFewPlayers && (
-                  <p className="hint">You need at least three players to pick names.</p>
-                )}
-              </>
-            )}
-            <button className="ghost" onClick={() => void refresh()} disabled={busy}>
-              {busy ? 'Loading…' : 'Refresh'}
-            </button>
-            {me && (
-              <button className="danger" onClick={() => setConfirmKind('leave')} disabled={busy}>
-                Leave this game
-              </button>
-            )}
-          </div>
 
-          <div className="card">
-            <h2>Players</h2>
-            {participants.length === 0 ? (
-              <p className="hint">No players yet. Share the code.</p>
-            ) : (
-              <ul className="people">
-                {participants.map((p) => (
-                  <li key={p.id}>
-                    <span>
-                      <strong>{p.name}</strong> {p.city ? `— ${p.city}` : ''}
-                    </span>
-                    {isHost && !drawn && p.owner !== sub && (
-                      <button
-                        className="linkish"
-                        onClick={() => {
-                          setRemoveTarget(p);
-                          setConfirmKind('remove');
-                        }}
-                      >
-                        remove
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+            {me && drawn && assignment?.receiver && (
+              <div className="card highlight">
+                <h2>Your person is ready</h2>
+                <p>
+                  You give a gift to <strong>{assignment.receiver.name}</strong>.
+                </p>
+                <button className="ghost" onClick={() => setTab('person')}>
+                  Open the My person tab
+                </button>
+              </div>
             )}
+          </section>
+        )}
+
+        {tab === 'players' && exchange && (
+          <section className="cards">
+            <div className="card">
+              <h2>Players</h2>
+              {participants.length === 0 ? (
+                <p className="hint">No players yet. Share the code.</p>
+              ) : (
+                <ul className="people">
+                  {participants.map((p) => (
+                    <li key={p.id}>
+                      <span>
+                        <strong>{p.name}</strong> {p.city ? `— ${p.city}` : ''}
+                      </span>
+                      {isHost && !drawn && p.owner !== sub && (
+                        <button
+                          className="linkish"
+                          onClick={() => {
+                            setRemoveTarget(p);
+                            setConfirmKind('remove');
+                          }}
+                        >
+                          remove
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
             {me && !drawn && (
-              <>
-                <h3>Do not pick me for</h3>
+              <div className="card">
+                <h2>Do not pick me for</h2>
                 <p className="hint">Your tick means you will not give to that person.</p>
                 <ul className="exclusions">
                   {participants
@@ -558,11 +635,13 @@ export default function App() {
                       </li>
                     ))}
                 </ul>
-              </>
+              </div>
             )}
-          </div>
+          </section>
+        )}
 
-          {me && (
+        {tab === 'wishes' && me && (
+          <section className="cards">
             <div className="card">
               <h2>My gift wishes</h2>
               <p>Only the person who gets you sees this list.</p>
@@ -607,50 +686,61 @@ export default function App() {
                 Rough price (optional)
                 <input value={wishPrice} onChange={(e) => setWishPrice(e.target.value)} inputMode="decimal" placeholder="25" />
               </label>
-              <button onClick={() => void addWish()} disabled={busy}>
+              <button className="primary" onClick={() => void addWish()} disabled={busy}>
                 Add wish
               </button>
             </div>
-          )}
+          </section>
+        )}
 
-          {me && drawn && assignment?.receiver && (
-            <div className="card highlight">
-              {changedNotice && <p className="notice">Your assignment changed. Here is your new person.</p>}
-              <h2>You give a gift to</h2>
-              <p className="receiver">
-                {assignment.receiver.name}
-                {assignment.receiver.city ? ` — ${assignment.receiver.city}` : ''}
-              </p>
-              <p>Write to them at: {assignment.receiver.email}</p>
-              <h3>What they want</h3>
-              {(assignment.wishlist ?? []).length === 0 ? (
-                <p className="hint">They have not written wishes yet.</p>
-              ) : (
-                <ul className="wishlist">
-                  {(assignment.wishlist ?? []).map((w, i) => (
-                    <li key={i}>
-                      <div>
-                        <strong>{w.title}</strong>
-                        {w.price ? <span> — about {w.price}</span> : null}
-                        {w.note ? <p className="hint">{w.note}</p> : null}
-                        {w.link ? (
-                          <p>
-                            <a href={w.link} target="_blank" rel="noreferrer">
-                              Open link
-                            </a>
-                          </p>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </section>
-      )}
+        {tab === 'person' && (
+          <section className="cards">
+            {me && drawn && assignment?.receiver ? (
+              <div className="card highlight">
+                {changedNotice && <p className="notice">Your assignment changed. Here is your new person.</p>}
+                <h2>You give a gift to</h2>
+                <p className="receiver">
+                  {assignment.receiver.name}
+                  {assignment.receiver.city ? ` — ${assignment.receiver.city}` : ''}
+                </p>
+                <p>Write to them at: {assignment.receiver.email}</p>
+                <h3>What they want</h3>
+                {(assignment.wishlist ?? []).length === 0 ? (
+                  <p className="hint">They have not written wishes yet.</p>
+                ) : (
+                  <ul className="wishlist">
+                    {(assignment.wishlist ?? []).map((w, i) => (
+                      <li key={i}>
+                        <div>
+                          <strong>{w.title}</strong>
+                          {w.price ? <span> — about {w.price}</span> : null}
+                          {w.note ? <p className="hint">{w.note}</p> : null}
+                          {w.link ? (
+                            <p>
+                              <a href={w.link} target="_blank" rel="noreferrer">
+                                Open link
+                              </a>
+                            </p>
+                          ) : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : (
+              <div className="card">
+                <h2>Your person</h2>
+                <p className="hint">Names are not picked yet, or you have not joined this game.</p>
+              </div>
+            )}
+          </section>
+        )}
+      </main>
 
-      <footer className="santa-footer">The host cannot see assignments.</footer>
+      <footer className="site-footer">
+        <span>The host cannot see assignments.</span>
+      </footer>
 
       {confirmKind && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Please confirm">
@@ -671,6 +761,6 @@ export default function App() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }
