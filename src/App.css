@@ -2,6 +2,11 @@
   color-scheme: light;
 }
 
+body {
+  margin: 0;
+  background: #faf7f2;
+}
+
 .site {
   min-height: 100vh;
   display: flex;
@@ -20,13 +25,14 @@
 }
 
 .site-header-inner {
-  max-width: 960px;
+  width: 100%;
   margin: 0 auto;
-  padding: 0.6rem 1rem;
+  padding: 0.6rem 1.25rem;
   display: flex;
   align-items: center;
   gap: 1rem;
   flex-wrap: wrap;
+  box-sizing: border-box;
 }
 
 .brand {
@@ -87,7 +93,8 @@
 }
 
 .santa {
-  max-width: 960px;
+  width: 100%;
+  box-sizing: border-box;
   margin: 0 auto;
   padding: 1rem 1.25rem 2rem;
   font-family: system-ui, -apple-system, sans-serif;
@@ -129,10 +136,11 @@
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 1rem;
   margin-top: 1.25rem;
-  align-items: start;
+  align-items: stretch;
+  width: 100%;
 }
 
 .card {
