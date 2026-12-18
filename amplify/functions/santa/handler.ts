@@ -170,7 +170,6 @@ export const handler = async (event: LambdaEvent) => {
           exchangeDate: exchangeDate ?? '',
           joinCode: newJoinCode(),
           status: 'open',
-          owner: sub,
           hostOwner: sub,
         });
         if (created.errors) return { ok: false, error: created.errors.map((e) => e.message).join('; ') };
